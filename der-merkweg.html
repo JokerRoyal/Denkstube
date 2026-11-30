@@ -889,6 +889,18 @@ main{flex:1; width:100%; max-width:640px; margin:0 auto; padding:1.15rem 1rem 3r
       <button class="knopf" id="kraut-alle">Alle vierzig Karten ansehen</button>
       <a class="knopf" id="kraut-pdf" href="Lernkarten-Kraeuterkammer.pdf" download hidden
          style="text-decoration:none">Lernkarten zum Ausdrucken (PDF)</a>
+      <button class="knopf" id="kraut-fotos">Eigene Fotos nachtragen</button>
+      <div class="karte stapel-eng">
+        <h3>Fotos der echten Drogen</h3>
+        <p class="klein leise">In der Prüfung liegt die getrocknete Droge vor dir, nicht die gezeichnete Pflanze.
+        Am besten fotografierst du deine eigenen Döschen ab — dann steht auf jeder Karte genau das,
+        was du in der Prüfung siehst. Die Fotos bleiben auf diesem Gerät.</p>
+        <a class="knopf knopf-still" id="kraut-galerie" style="text-decoration:none"
+           href="https://www.sachkundenachweis.info/ihk-pruefung-freiverkaeufliche-arzneimittel/pflanzendrogen-galerie/"
+           target="_blank" rel="noopener noreferrer">Fremde Galerie zum Vergleichen öffnen</a>
+        <p class="klein zart">Die Galerie gehört der eBildung AG und braucht Internet. Ihre Bilder dürfen
+        wir nicht in die App kopieren — deine eigenen Fotos schon.</p>
+      </div>
       <button class="knopf knopf-still" id="kraut-zurueck">Zurück zum Gedächtnistraining</button>
     </section>
 
@@ -931,6 +943,7 @@ main{flex:1; width:100%; max-width:640px; margin:0 auto; padding:1.15rem 1rem 3r
           <button class="knopf" id="kkarte-foto">Foto wählen</button>
           <button class="knopf knopf-still" id="kkarte-fotoweg" hidden>Foto entfernen</button>
         </div>
+        <button class="knopf knopf-still" id="kkarte-naechste-ohne">Nächste Karte ohne Foto</button>
       </div>
       <button class="knopf knopf-still" id="kkarte-zurueck">Zurück zur Liste</button>
     </section>
@@ -5195,7 +5208,45 @@ function zumVergroessern(img, text, zusatz){
   return img;
 }
 
+/* Eigenes Foto schlaegt die historische Tafel — in der Pruefung liegt die
+   getrocknete Droge auf dem Tisch, nicht die gezeichnete Pflanze. */
+function karteBildElement(d, klasse){
+  const eigen = (K.bilder || {})[d.n];
+  const quelle = eigen ? eigen : (d.b ? 'bilder/' + d.b : null);
+  if(!quelle) return null;
+  const img = document.createElement('img');
+  img.className = klasse || 'tafel';
+  img.alt = (eigen ? 'Eigenes Foto zu ' : 'Pflanzentafel zu ') + d.n;
+  img.loading = 'lazy';
+  img.onerror = () => {
+    const q = img.nextElementSibling;
+    if(q && q.classList.contains('tafelquelle')) q.remove();
+    img.remove();
+  };
+  img.src = quelle;
+  img.dataset.eigen = eigen ? '1' : '';
+  return zumVergroessern(img, d.n, eigen
+    ? 'Dein eigenes Foto'
+    : (d.q === 'a' ? 'Historische Pflanzentafel — gemeinfrei'
+                   : 'Köhlers Medizinal-Pflanzen, 1887 — gemeinfrei'));
+}
+function karteBildQuelle(d, img){
+  const eigen = img && img.dataset.eigen === '1';
+  return mach('p', 'tafelquelle', eigen ? 'Dein eigenes Foto'
+    : (d.q === 'a' ? 'Historische Pflanzentafel — gemeinfrei'
+                   : 'Tafel aus Köhlers Medizinal-Pflanzen, 1887 — gemeinfrei'));
+}
+function ohneFoto(){ return DROGEN.filter(d => !(K.bilder || {})[d.n]); }
+function naechsteOhneFoto(ab){
+  for(let i = 1; i <= DROGEN.length; i++){
+    const j = (ab + i) % DROGEN.length;
+    if(!(K.bilder || {})[DROGEN[j].n]) return j;
+  }
+  return -1;
+}
+
 function bildVorhanden(d){
+  if((K.bilder || {})[d.n]) return Promise.resolve(true);
   if(!d.b) return Promise.resolve(false);
   if(d.b in tafelBekannt) return Promise.resolve(tafelBekannt[d.b]);
   return new Promise(res => {
@@ -5527,6 +5578,11 @@ function zeichneKraut(){
     });
   }
 
+  const offeneFotos = ohneFoto().length;
+  $('#kraut-fotos').textContent = offeneFotos
+    ? 'Eigene Fotos nachtragen — ' + offeneFotos + ' fehlen noch'
+    : 'Eigene Fotos — alle vierzig sind da';
+
   /* Das PDF gibt es nur in der App auf dem Handy, nicht in der Claude-Vorschau */
   const pdfKnopf = $('#kraut-pdf');
   if(pdfKnopf) pdfKnopf.hidden = !document.querySelector('link[rel="manifest"]');
@@ -5579,8 +5635,8 @@ function zeichneKasten(){
   karte.appendChild(mach('p', 'name', d.n));
   if(kastenGedreht){
     karte.appendChild(mach('div', 'trennlinie'));
-    const tafel = tafelBild(d);
-    if(tafel){ karte.appendChild(tafel); karte.appendChild(tafelQuelle(d)); }
+    const bild = karteBildElement(d);
+    if(bild){ karte.appendChild(bild); karte.appendChild(karteBildQuelle(d, bild)); }
     const w = mach('div');
     w.appendChild(mach('p', 'feldname', 'Hauptwirkstoff'));
     w.appendChild(mach('p', 'wirkstoff', d.w.join(', ')));
@@ -5589,14 +5645,6 @@ function zeichneKasten(){
     a.appendChild(mach('p', 'feldname', 'Anwendungsgebiet'));
     a.appendChild(mach('p', 'anwendung', d.a));
     karte.appendChild(a);
-    const bild = (K.bilder || {})[d.n];
-    if(bild){
-      const img = document.createElement('img');
-      img.className = 'foto';
-      img.src = bild;
-      img.alt = 'Eigenes Foto zu ' + d.n;
-      karte.appendChild(zumVergroessern(img, d.n, 'Dein eigenes Foto'));
-    }
   }
   $('#kasten-umdrehen').hidden = kastenGedreht;
   $('#kasten-bewerten').hidden = !kastenGedreht;
@@ -5657,8 +5705,21 @@ function zeichneKkarte(){
   karte.appendChild(gruppenZeichen(d.g, true));
   karte.appendChild(mach('p', 'gruppe', g.name + ' · ' + g.teil));
   karte.appendChild(mach('p', 'name', d.n));
-  const tafel = tafelBild(d, 'tafel gross');
-  if(tafel){ karte.appendChild(tafel); karte.appendChild(tafelQuelle(d)); }
+  const bild = karteBildElement(d, 'tafel gross');
+  if(bild){
+    karte.appendChild(bild);
+    karte.appendChild(karteBildQuelle(d, bild));
+    /* Hat sie ein eigenes Foto, steht die alte Tafel kleiner daneben */
+    if(bild.dataset.eigen === '1' && d.b){
+      const tafel = document.createElement('img');
+      tafel.className = 'tafel';
+      tafel.style.maxHeight = '6.5rem';
+      tafel.alt = 'Pflanzentafel zu ' + d.n;
+      tafel.onerror = () => tafel.remove();
+      tafel.src = 'bilder/' + d.b;
+      karte.appendChild(zumVergroessern(tafel, d.n, 'Historische Pflanzentafel — gemeinfrei'));
+    }
+  }
   karte.appendChild(mach('div', 'trennlinie'));
   const w = mach('div');
   w.appendChild(mach('p', 'feldname', 'Hauptwirkstoff'));
@@ -5671,10 +5732,10 @@ function zeichneKkarte(){
 
   const platz = $('#kkarte-fotoplatz');
   platz.innerHTML = '';
-  const bild = (K.bilder || {})[d.n];
-  if(bild){
+  const eigenesFoto = (K.bilder || {})[d.n];
+  if(eigenesFoto){
     const img = document.createElement('img');
-    img.src = bild;
+    img.src = eigenesFoto;
     img.alt = 'Eigenes Foto zu ' + d.n;
     platz.appendChild(zumVergroessern(img, d.n, 'Dein eigenes Foto'));
     $('#kkarte-fotoweg').hidden = false;
@@ -5752,6 +5813,23 @@ $('#kasten-sitzt').onclick = () => bewerten('sitzt');
 $('#kasten-ende').onclick = () => zeigeAnsicht('kraut');
 $('#kkarte-zurueck').onclick = () => zeigeAnsicht('kliste');
 $('#kkarte-weiter').onclick = () => zeigeKarte(kkarteIndex + 1);
+$('#kkarte-naechste-ohne').onclick = () => {
+  const j = naechsteOhneFoto(kkarteIndex);
+  if(j < 0){
+    wettMeldung('#wett-meldung', '');
+    alert('Alle vierzig Karten haben ein eigenes Foto.');
+    return;
+  }
+  zeigeKarte(j);
+};
+$('#kraut-fotos').onclick = () => {
+  const offen = ohneFoto();
+  if(!offen.length){
+    alert('Alle vierzig Karten haben schon ein eigenes Foto.');
+    return;
+  }
+  zeigeKarte(DROGEN.indexOf(offen[0]));
+};
 $('#kkarte-hoeren').onclick = () => {
   const knopf = $('#kkarte-hoeren');
   if(knopf.dataset.laeuft === '1'){ sprichStopp(); knopf.dataset.laeuft = ''; knopf.textContent = 'Vorlesen'; return; }
