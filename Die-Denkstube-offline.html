@@ -925,6 +925,13 @@ main{flex:1; width:100%; max-width:640px; margin:0 auto; padding:1.15rem 1rem 3r
            target="_blank" rel="noopener noreferrer">Fremde Galerie zum Vergleichen öffnen</a>
         <p class="klein zart">Die Galerie gehört der eBildung AG und braucht Internet. Ihre Bilder dürfen
         wir nicht in die App kopieren — deine eigenen Fotos schon.</p>
+        <div class="trennlinie"></div>
+        <p class="klein leise">Hast du viele Fotos auf einmal, macht Elias am Rechner eine
+        Sammeldatei daraus (<span class="klein zart">fotos-kraeuterkammer.json</span>).
+        Die liest du hier mit einem Tipp ein — alle Karten gleichzeitig.</p>
+        <button class="knopf knopf-still" id="kraut-stapel">Fotos aus Datei einlesen</button>
+        <input type="file" id="kraut-stapel-datei" accept=".json,application/json" hidden>
+        <p class="klein" id="kraut-stapel-meldung" hidden></p>
       </div>
       <button class="knopf knopf-still" id="kraut-zurueck">Zurück zum Gedächtnistraining</button>
     </section>
@@ -5846,6 +5853,81 @@ $('#kkarte-naechste-ohne').onclick = () => {
     return;
   }
   zeigeKarte(j);
+};
+/* Sammeldatei einlesen: eine Datei, vierzig Fotos. Erzeugt am Rechner mit
+   fotos-einlesen.py. Es wird Stueck fuer Stueck gesichert — laeuft der
+   Browserspeicher voll, bleibt das Eingelesene erhalten und wir sagen es. */
+function stapelMeldung(text, warnung){
+  const feld = $('#kraut-stapel-meldung');
+  feld.textContent = text || '';
+  feld.hidden = !text;
+  feld.style.color = warnung ? 'var(--warnung)' : '';
+}
+function namenSchlicht(wort){
+  return String(wort).toLowerCase()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z]/g, '');
+}
+function drogeZuNamen(name){
+  const genau = DROGEN.find(d => d.n === name);
+  if(genau) return genau.n;
+  const k = namenSchlicht(name);
+  if(!k) return null;
+  const nah = DROGEN.find(d => namenSchlicht(d.n) === k);
+  return nah ? nah.n : null;
+}
+function stapelEinlesen(text){
+  let daten;
+  try{ daten = JSON.parse(text); }
+  catch(e){ stapelMeldung('Diese Datei ist keine Sammeldatei — sie lässt sich nicht lesen.', true); return; }
+  const fotos = daten && daten.fotos;
+  if(!fotos || typeof fotos !== 'object'){
+    stapelMeldung('In der Datei stecken keine Fotos. Erwartet wird fotos-kraeuterkammer.json.', true);
+    return;
+  }
+  K.bilder = K.bilder || {};
+  let neu = 0, ersetzt = 0, unbekannt = 0, keinBild = 0, voll = false;
+  for(const roh of Object.keys(fotos)){
+    const bild = fotos[roh];
+    if(typeof bild !== 'string' || bild.slice(0, 11) !== 'data:image/'){ keinBild++; continue; }
+    const name = drogeZuNamen(roh);
+    if(!name){ unbekannt++; continue; }
+    const vorher = K.bilder[name];
+    K.bilder[name] = bild;
+    if(sichern()){
+      if(vorher) ersetzt++; else neu++;
+    }else{
+      if(vorher) K.bilder[name] = vorher; else delete K.bilder[name];
+      sichern();
+      voll = true;
+      break;
+    }
+  }
+  const teile = [];
+  if(neu) teile.push(neu + (neu === 1 ? ' neues Foto' : ' neue Fotos'));
+  if(ersetzt) teile.push(ersetzt + (ersetzt === 1 ? ' ersetzt' : ' ersetzt'));
+  let text2 = teile.length ? teile.join(', ') + '.' : 'Es wurde nichts übernommen.';
+  if(unbekannt) text2 += ' ' + unbekannt + ' Name(n) kenne ich nicht.';
+  if(keinBild) text2 += ' ' + keinBild + ' Eintrag/Einträge waren keine Bilder.';
+  if(voll) text2 += ' Dann war der Browserspeicher voll — der Rest fehlt. '
+    + 'Lass die Fotos am Rechner kleiner rechnen (MAX_KANTE) und lies noch einmal ein.';
+  stapelMeldung(text2, voll || !teile.length);
+  const fehlen = ohneFoto().length;
+  $('#kraut-fotos').textContent = fehlen
+    ? 'Eigene Fotos nachtragen — ' + fehlen + ' fehlen noch'
+    : 'Eigene Fotos — alle vierzig sind da';
+  zeichneKraut();
+}
+$('#kraut-stapel').onclick = () => $('#kraut-stapel-datei').click();
+$('#kraut-stapel-datei').onchange = () => {
+  const feld = $('#kraut-stapel-datei');
+  const datei = feld.files && feld.files[0];
+  if(!datei) return;
+  stapelMeldung('Wird gelesen …');
+  const leser = new FileReader();
+  leser.onload = () => { feld.value = ''; stapelEinlesen(leser.result); };
+  leser.onerror = () => { feld.value = ''; stapelMeldung('Die Datei ließ sich nicht öffnen.', true); };
+  leser.readAsText(datei);
 };
 $('#kraut-fotos').onclick = () => {
   const offen = ohneFoto();

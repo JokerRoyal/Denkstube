@@ -4,3 +4,7 @@ desktop.ini
 
 # Zwischenstaende der Tafel-Beschaffung
 tafeln-lauf.log
+
+# Eigene Fotos bleiben privat: nie in die oeffentliche Seite
+fotos-kraeuterkammer.json
+fotos/
