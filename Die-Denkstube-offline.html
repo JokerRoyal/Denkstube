@@ -4280,13 +4280,26 @@ SPIELE.kpaare = async function(api, p){
 };
 
 SPIELE.kkorb = async function(api, p){
+  const topf = drogenAuswahl();
+  const nurGruppe = topf.length < DROGEN.length;
   const haeufig = {};
-  DROGEN.forEach(d => d.w.forEach(w => { haeufig[w] = (haeufig[w] || 0) + 1; }));
-  const tauglich = Object.keys(haeufig).filter(w => haeufig[w] >= 3);
+  topf.forEach(d => d.w.forEach(w => { haeufig[w] = (haeufig[w] || 0) + 1; }));
+  /* In einer einzelnen Gruppe reichen zwei Treffer — drei gibt es dort oft nicht */
+  let tauglich = Object.keys(haeufig).filter(w => haeufig[w] >= (nurGruppe ? 2 : 3));
+  if(!tauglich.length) tauglich = Object.keys(haeufig);
   for(let r = 0; r < p.anzahl; r++){
     const stoff = tauglich[zufall(tauglich.length)];
-    const treffer = DROGEN.filter(d => d.w.indexOf(stoff) >= 0);
-    const rest = waehle(DROGEN.filter(d => d.w.indexOf(stoff) < 0), Math.max(4, 14 - treffer.length));
+    const treffer = topf.filter(d => d.w.indexOf(stoff) >= 0);
+    /* Fuellstoffe: zuerst die uebrigen der Gruppe, dann von aussen aufgefuellt.
+       Nie eine Droge, die den Stoff wirklich enthaelt — sonst waere das Antippen
+       richtig und wuerde trotzdem als Fehler zaehlen. */
+    const platz = Math.max(4, 14 - treffer.length);
+    let rest = mischen(topf.filter(d => d.w.indexOf(stoff) < 0)).slice(0, platz);
+    if(rest.length < platz){
+      rest = rest.concat(waehle(
+        DROGEN.filter(d => topf.indexOf(d) < 0 && d.w.indexOf(stoff) < 0),
+        platz - rest.length));
+    }
     const alle = mischen(treffer.concat(rest));
     const b = api.buehne();
     const kasten = mach('div', 'wortwahl');
@@ -5592,11 +5605,12 @@ function zeichneKraut(){
   if(gewaehlt){
     const eindeutig = eindeutigeWirkstoffe(topf);
     const mitTafel = topf.filter(d => d.b).length;
-    uebungen = uebungen.filter(u => u.typ !== 'kgruppe' && u.typ !== 'kkorb');
+    uebungen = uebungen.filter(u => u.typ !== 'kgruppe');
     if(eindeutig < 3) uebungen = uebungen.filter(u => u.typ !== 'kpaare');
     if(!mitTafel) uebungen = uebungen.filter(u => u.typ !== 'kbild');
     uebungen = uebungen.map(u => {
-      if(!u.p.anzahl) return u;
+      /* Beim Korb ist anzahl die Zahl der Runden, keine Kartenzahl — nicht stutzen */
+      if(!u.p.anzahl || u.typ === 'kkorb') return u;
       const grenze = u.typ === 'kpaare' ? eindeutig : u.typ === 'kbild' ? mitTafel : topf.length;
       const anzahl = Math.min(u.p.anzahl, grenze);
       const satz = u.typ === 'kpruefung'
