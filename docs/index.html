@@ -4293,16 +4293,12 @@ SPIELE.kkorb = async function(api, p){
   for(let r = 0; r < p.anzahl; r++){
     const stoff = tauglich[zufall(tauglich.length)];
     const treffer = topf.filter(d => d.w.indexOf(stoff) >= 0);
-    /* Fuellstoffe: zuerst die uebrigen der Gruppe, dann von aussen aufgefuellt.
-       Nie eine Droge, die den Stoff wirklich enthaelt — sonst waere das Antippen
-       richtig und wuerde trotzdem als Fehler zaehlen. */
-    const platz = Math.max(4, 14 - treffer.length);
-    let rest = mischen(topf.filter(d => d.w.indexOf(stoff) < 0)).slice(0, platz);
-    if(rest.length < platz){
-      rest = rest.concat(waehle(
-        DROGEN.filter(d => topf.indexOf(d) < 0 && d.w.indexOf(stoff) < 0),
-        platz - rest.length));
-    }
+    /* Ist eine Gruppe gewaehlt, liegen im Korb auch nur deren Drogen — alle,
+       von fremden Namen wird nichts aufgefuellt. Bei allen vierzig bleibt es
+       beim Feld aus vierzehn. Nie eine Droge, die den Stoff wirklich enthaelt:
+       sonst waere das Antippen richtig und wuerde trotzdem als Fehler zaehlen. */
+    let rest = mischen(topf.filter(d => d.w.indexOf(stoff) < 0));
+    if(!nurGruppe) rest = rest.slice(0, Math.max(4, 14 - treffer.length));
     const alle = mischen(treffer.concat(rest));
     const b = api.buehne();
     const kasten = mach('div', 'wortwahl');
@@ -4315,7 +4311,7 @@ SPIELE.kkorb = async function(api, p){
     b.appendChild(kasten);
     api.zaehler('Korb ' + (r+1) + ' von ' + p.anzahl);
     api.anweisung('Welche enthalten ' + stoff + '?');
-    api.unter('Alle ' + treffer.length + ' antippen — die Uhr läuft mit.');
+    api.unter((treffer.length === 1 ? 'Nur eine ist dabei' : 'Alle ' + treffer.length + ' antippen') + ' — die Uhr läuft mit.');
     const ms = api.zeit(p.sekunden);
     const bal = $('#spiel-balken'), inn = bal.firstElementChild;
     bal.hidden = false;
