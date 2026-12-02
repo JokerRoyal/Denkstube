@@ -560,6 +560,19 @@ main{flex:1; width:100%; max-width:640px; margin:0 auto; padding:1.15rem 1rem 3r
   border:1px solid var(--rand); background:var(--flaeche); color:var(--tinte);
 }
 .uebungsknopf:hover{border-color:var(--akzent); background:var(--flaeche-2);}
+.gruppenwahl{display:flex; flex-wrap:wrap; gap:.45rem;}
+.gruppenchip{display:inline-flex; align-items:center; gap:.4rem; padding:.45rem .75rem;
+  border:1px solid var(--rand); border-radius:999px; background:var(--flaeche);
+  color:var(--tinte); font:inherit; font-size:.92rem; cursor:pointer; line-height:1.2;}
+.gruppenchip .gruppenzeichen{width:1.15rem; height:1.15rem; flex:0 0 auto;}
+.gruppenchip .zahl{font-family:"IBM Plex Mono", monospace; font-size:.74rem; color:var(--tinte-leise);
+  font-variant-numeric:tabular-nums;}
+.gruppenchip:hover{border-color:var(--akzent-tief);}
+.gruppenchip.aktiv{background:var(--akzent); border-color:var(--akzent); color:var(--flaeche);}
+.gruppenchip.aktiv .zahl{color:inherit; opacity:.8;}
+button.feld-zeile{font:inherit; color:inherit; background:none; border:0; width:100%;
+  padding:.1rem 0; text-align:left; cursor:pointer; border-radius:var(--rund-klein);}
+button.feld-zeile:hover span:first-child{color:var(--akzent-tief); text-decoration:underline;}
 .uebungsknopf b{font-weight:600;}
 .uebungsknopf span{grid-column:1/-1; font-size:.82rem; color:var(--tinte-leise);}
 
@@ -890,7 +903,20 @@ main{flex:1; width:100%; max-width:640px; margin:0 auto; padding:1.15rem 1rem 3r
       </div>
 
       <div class="karte stapel-eng">
-        <h3>Üben</h3>
+        <div class="zeile-weit">
+          <h3>Was üben?</h3>
+          <span class="klein zart" id="kraut-wahl-stand"></span>
+        </div>
+        <p class="klein leise">Alles gemischt — oder nur einen Pflanzenteil. Die Wahl gilt für den
+        Karteikasten und für alle Übungen darunter.</p>
+        <div class="gruppenwahl" id="kraut-wahl"></div>
+      </div>
+
+      <div class="karte stapel-eng">
+        <div class="zeile-weit">
+          <h3>Üben</h3>
+          <span class="klein zart" id="kraut-uebungen-stand"></span>
+        </div>
         <div class="uebungsliste" id="kraut-uebungen"></div>
       </div>
 
@@ -906,7 +932,7 @@ main{flex:1; width:100%; max-width:640px; margin:0 auto; padding:1.15rem 1rem 3r
       <div class="karte stapel-eng">
         <div class="zeile-weit">
           <h3>Die sieben Gruppen</h3>
-          <span class="klein zart">was schon sitzt</span>
+          <span class="klein zart">antippen zum Üben</span>
         </div>
         <div class="felder" id="kraut-gruppen"></div>
       </div>
@@ -2352,6 +2378,13 @@ function machApi(){
 
 /* ---------- gemeinsame Bausteine ---------- */
 
+/* Nach einer falschen Antwort muss die richtige Loesung lesbar bleiben.
+   Frueher war sie nach 1,6 Sekunden weg — das reicht nicht zum Lesen.
+   Jetzt laeuft ein Balken und es gibt „Weiter": wer gelesen hat, tippt. */
+async function loesungZeigen(api, sek){
+  await api.merken(api.zeit(sek || 6), 'Weiter');
+}
+
 async function frageStellen(api, text, optionen, richtig, opt){
   opt = opt || {};
   const b = opt.anhaengen ? $('#buehne') : api.buehne();
@@ -2375,7 +2408,8 @@ async function frageStellen(api, text, optionen, richtig, opt){
   if(opt.warum) api.unter((gut ? '' : 'Richtig wäre: ' + optionen[richtig] + '. ') + opt.warum);
   else if(!gut) api.unter('Richtig wäre: ' + optionen[richtig] + '.');
   else api.unter('Stimmt.');
-  await api.warte(gut ? 750 : (opt.warum ? 2600 : 1600));
+  if(gut) await api.warte(750);
+  else await loesungZeigen(api, opt.warum ? 8 : 6);
   return gut;
 }
 
@@ -2534,7 +2568,7 @@ SPIELE.folge = async function(api, p){
       api.ton('nein');
       api.unter('Richtig wäre ' + soll.split('').join(' ') + ' gewesen.');
     }
-    await api.warte(ein === soll ? 800 : 2200);
+    if(ein === soll) await api.warte(800); else await loesungZeigen(api, 6);
   }
 };
 
@@ -2973,7 +3007,7 @@ SPIELE.kette = async function(api, p){
     api.ton('nein');
     api.unter('Es waren ' + soll + '. Die Kette war: ' + k.start + ' ' + k.schritte.map(s => s[0] + ' ' + s[1]).join(' ') + '.');
   }
-  await api.warte(ein === soll ? 900 : 3000);
+  if(ein === soll) await api.warte(900); else await loesungZeigen(api, 9);
 };
 
 /* --- Geschichte --- */
@@ -3047,7 +3081,7 @@ SPIELE.stroop = async function(api, p){
       knoepfe[richtig].classList.add('richtig');
       api.unter(gewaehlt < 0 ? 'Zu langsam — richtig war ' + FARBEN[richtig].name + '.' : 'Richtig war ' + FARBEN[richtig].name + '.');
     }
-    await api.warte(gewaehlt === richtig ? 480 : 1200);
+    await api.warte(gewaehlt === richtig ? 480 : 2200);
     wort.textContent = '';
     await api.warte(260);
   }
@@ -3106,7 +3140,7 @@ SPIELE.code = async function(api, p){
       api.ton('nein');
       api.unter('Richtig wäre ' + soll.split('').join(' ') + ' gewesen.');
     }
-    await api.warte(ein === soll ? 800 : 2200);
+    if(ein === soll) await api.warte(800); else await loesungZeigen(api, 6);
   }
 };
 
@@ -3207,7 +3241,7 @@ SPIELE.anagramm = async function(api, p){
         if(versuche >= 2){
           api.unter('Das Wort war: ' + wort);
           fertig = true;
-          await api.warte(2400);
+          await loesungZeigen(api, 6);
         }else{
           api.unter('Noch nicht. Probier es ein zweites Mal.');
           await api.warte(1600);
@@ -4113,7 +4147,7 @@ SPIELE.silben = async function(api, p){
         if(versuche >= 2){
           api.unter('Das Wort war: ' + wort);
           fertig = true;
-          await api.warte(2400);
+          await loesungZeigen(api, 6);
         }else{
           api.unter('Noch nicht. Sieh dir die Silben noch einmal an.');
           await api.warte(1600);
@@ -4159,7 +4193,8 @@ async function krautFrage(api, d, richtung){
 }
 
 SPIELE.kzuordnen = async function(api, p){
-  const fragen = waehle(DROGEN, p.anzahl);
+  const topf = drogenAuswahl();
+  const fragen = waehle(topf, Math.min(p.anzahl, topf.length));
   for(let i = 0; i < fragen.length; i++){
     api.buehne();
     api.zaehler('Frage ' + (i+1) + ' von ' + fragen.length);
@@ -4191,12 +4226,12 @@ SPIELE.kgruppe = async function(api, p){
 SPIELE.kpaare = async function(api, p){
   /* nur Drogen mit eindeutigem Wirkstoff-Text, sonst gäbe es zwei richtige Lösungen */
   const nachWirkstoff = {};
-  DROGEN.forEach(d => {
+  drogenAuswahl().forEach(d => {
     const s = d.w.join(', ');
     (nachWirkstoff[s] = nachWirkstoff[s] || []).push(d);
   });
   const eindeutig = Object.keys(nachWirkstoff).filter(s => nachWirkstoff[s].length === 1);
-  const gewaehlt = waehle(eindeutig, p.anzahl).map(s => nachWirkstoff[s][0]);
+  const gewaehlt = waehle(eindeutig, Math.min(p.anzahl, eindeutig.length)).map(s => nachWirkstoff[s][0]);
   const karten = mischen([].concat.apply([], gewaehlt.map((d, i) => [
     {t:d.n, k:i}, {t:d.w.join(', '), k:i}
   ])));
@@ -4311,9 +4346,10 @@ SPIELE.kkorb = async function(api, p){
 };
 
 SPIELE.kbild = async function(api, p){
-  const mitTafel = mischen(DROGEN.filter(d => d.b));
+  const mitTafel = mischen(drogenAuswahl().filter(d => d.b));
+  const ziel = Math.min(p.anzahl, mitTafel.length);
   let gestellt = 0, i = 0;
-  while(gestellt < p.anzahl && i < mitTafel.length){
+  while(gestellt < ziel && i < mitTafel.length){
     const d = mitTafel[i++];
     if(!(await bildVorhanden(d))) continue;
     gestellt++;
@@ -4323,7 +4359,7 @@ SPIELE.kbild = async function(api, p){
     kasten.appendChild(tafelBild(d, 'tafel gross'));
     kasten.appendChild(tafelQuelle(d));
     b.appendChild(kasten);
-    api.zaehler('Tafel ' + gestellt + ' von ' + p.anzahl);
+    api.zaehler('Tafel ' + gestellt + ' von ' + ziel);
     const gut = await frageStellen(api, 'Welche Pflanze ist das?',
       [d.n].concat(andereAus(d, 'n', 3)), 0, {anhaengen:true, zwei:true, unter:'Die Drogennamen stehen zur Wahl.'});
     if(!gut) api.fehler();
@@ -4337,8 +4373,12 @@ SPIELE.kbild = async function(api, p){
 };
 
 SPIELE.kpruefung = async function(api, p){
-  const arten = ['anwendung', 'droge', 'wirkstoff', 'gruppe'];
-  const fragen = waehle(DROGEN, Math.min(p.anzahl, DROGEN.length));
+  const topf = drogenAuswahl();
+  /* In einer einzelnen Gruppe waere „Welcher Pflanzenteil?" keine Frage mehr */
+  const arten = gewaehlteGruppe()
+    ? ['anwendung', 'droge', 'wirkstoff']
+    : ['anwendung', 'droge', 'wirkstoff', 'gruppe'];
+  const fragen = waehle(topf, Math.min(p.anzahl, topf.length));
   const bilanz = {};
   DROGENGRUPPEN.forEach(g => { bilanz[g.id] = {richtig:0, gesamt:0}; });
   for(let i = 0; i < fragen.length; i++){
@@ -4352,7 +4392,7 @@ SPIELE.kpruefung = async function(api, p){
   }
   const b = api.buehne();
   api.anweisung('Die Auswertung');
-  api.unter('So steht es nach zwanzig Fragen.');
+  api.unter('So steht es nach ' + fragen.length + ' Fragen.');
   const liste = mach('div', 'felder');
   DROGENGRUPPEN.forEach(g => {
     const z = bilanz[g.id];
@@ -4404,7 +4444,7 @@ let E = {schrift:1, zeit:false, ton:true, ruhe:false, offen:false, ziel:12, them
 let Z = {sterne:{}, zeiten:{}, zeitPlus:{}, letzterTag:'', folge:0, heuteTag:'', heuteAnzahl:0, heuteSek:0,
          gespielt:0, rast:{}, name:'', karten:{}};
 let wartendeKarte = null;
-let K = {fach:{}, faellig:{}, bilder:{}, pruefung:'2027-03-02', heuteTag:'', heuteKarten:0,
+let K = {fach:{}, faellig:{}, bilder:{}, gruppe:'', pruefung:'2027-03-02', heuteTag:'', heuteKarten:0,
          verlauf:{}, runden:[]};
 let aktuell = null;
 let ansichtJetzt = 'start';
@@ -5298,6 +5338,30 @@ async function tafelnPruefen(){
 }
 function gruppeVon(id){ return DROGENGRUPPEN.find(g => g.id === id); }
 
+/* Nach Oberbegriff lernen: K.gruppe haelt die Wahl, leer heisst alle vierzig.
+   Karteikasten und Uebungen ziehen ihre Karten aus drogenAuswahl(). */
+function gewaehlteGruppe(){ return (K.gruppe && gruppeVon(K.gruppe)) ? K.gruppe : ''; }
+function drogenAuswahl(){
+  const g = gewaehlteGruppe();
+  return g ? DROGEN.filter(d => d.g === g) : DROGEN;
+}
+function auswahlName(){
+  const g = gewaehlteGruppe();
+  return g ? gruppeVon(g).name : 'Alle Gruppen';
+}
+function gruppeWaehlen(id){
+  K.gruppe = id || '';
+  sichern();
+  zeichneKraut();
+}
+/* Wieviele Drogen im Topf haben einen Wirkstoff, den sonst keine hat?
+   Weniger als drei — dann lohnt das Paarespiel nicht. */
+function eindeutigeWirkstoffe(topf){
+  const zaehler = {};
+  topf.forEach(d => { const w = d.w.join(', '); zaehler[w] = (zaehler[w] || 0) + 1; });
+  return Object.keys(zaehler).filter(w => zaehler[w] === 1).length;
+}
+
 function gruppenZeichen(gid, gross){
   const g = gruppeVon(gid);
   const s = mach('span', 'gruppenzeichen gz-' + gid + (gross ? ' gross' : ''));
@@ -5325,15 +5389,19 @@ function faellige(){ return DROGEN.filter(istFaellig); }
    dass es bis zur Pruefung reicht — nicht alle vierzig auf einmal. */
 function heutigerStapel(){
   const tage = Math.max(1, tageBis(K.pruefung));
-  const neu = DROGEN.filter(d => !fachVon(d));
-  const proTag = Math.max(3, Math.ceil(neu.length / tage));
+  const topf = drogenAuswahl();
+  /* Die Tagesportion richtet sich nach allen vierzig — sonst wuerde eine kleine
+     Gruppe das Pensum kuenstlich senken. Gezogen wird aber nur aus der Auswahl. */
+  const neu = topf.filter(d => !fachVon(d));
+  const proTag = Math.max(3, Math.ceil(DROGEN.filter(d => !fachVon(d)).length / tage));
   /* Was heute schon neu dazukam, zaehlt gegen die Tagesportion */
   const heuteNeu = DROGEN.filter(d => (K.start || {})[d.n] === heuteStr()).length;
   const rest = Math.max(0, proTag - heuteNeu);
-  const wiederholung = DROGEN.filter(d => fachVon(d) >= 1 && istFaellig(d));
+  const wiederholung = topf.filter(d => fachVon(d) >= 1 && istFaellig(d));
   return {wiederholung, neu:neu.slice(0, rest), proTag, alle:wiederholung.concat(neu.slice(0, rest))};
 }
 function gelernteKarten(){ return DROGEN.filter(d => fachVon(d) >= 4).length; }
+function gelernteKarten2(topf){ return topf.filter(d => fachVon(d) >= 4).length; }
 
 function kartePlanen(d, stufe){
   K.fach = K.fach || {};
@@ -5499,11 +5567,14 @@ function zeichneKraut(){
     + (heute.alle.length
         ? heute.neu.length + ' neue und ' + heute.wiederholung.length + ' zum Wiederholen'
         : 'nichts mehr fällig — morgen geht es weiter');
-  $('#kraut-kasten-knopf').textContent = heute.alle.length
-    ? 'Karteikasten — ' + heute.alle.length + ' Karten'
-    : 'Karteikasten — freiwillig weiterüben';
+  $('#kraut-kasten-knopf').textContent = (heute.alle.length
+    ? 'Karteikasten — ' + heute.alle.length + (heute.alle.length === 1 ? ' Karte' : ' Karten')
+    : 'Karteikasten — freiwillig weiterüben')
+    + (gewaehlteGruppe() ? ' · ' + gruppeVon(gewaehlteGruppe()).name : '');
 
-  const uebungen = [
+  const gewaehlt = gewaehlteGruppe();
+  const topf = drogenAuswahl();
+  let uebungen = [
     {typ:'kzuordnen', p:{richtung:'anwendung', anzahl:8}, titel:'Wofür nimmt man das?', satz:'Droge zeigen, Anwendungsgebiet wählen.'},
     {typ:'kzuordnen', p:{richtung:'droge', anzahl:8}, titel:'Welche Droge ist gemeint?', satz:'Anwendungsgebiet zeigen, Droge wählen.'},
     {typ:'kzuordnen', p:{richtung:'wirkstoff', anzahl:8}, titel:'Was steckt drin?', satz:'Droge zeigen, Hauptwirkstoff wählen.'},
@@ -5516,6 +5587,25 @@ function zeichneKraut(){
     uebungen.splice(4, 0, {typ:'kbild', p:{anzahl:8}, titel:'Welche Pflanze ist das?',
       satz:'Die alte Pflanzentafel zeigen, den Drogennamen wählen.'});
   }
+  /* Nur ein Pflanzenteil gewaehlt: zwei Uebungen ergeben dann keinen Sinn mehr,
+     die uebrigen werden auf die Groesse der Gruppe gestutzt. */
+  if(gewaehlt){
+    const eindeutig = eindeutigeWirkstoffe(topf);
+    const mitTafel = topf.filter(d => d.b).length;
+    uebungen = uebungen.filter(u => u.typ !== 'kgruppe' && u.typ !== 'kkorb');
+    if(eindeutig < 3) uebungen = uebungen.filter(u => u.typ !== 'kpaare');
+    if(!mitTafel) uebungen = uebungen.filter(u => u.typ !== 'kbild');
+    uebungen = uebungen.map(u => {
+      if(!u.p.anzahl) return u;
+      const grenze = u.typ === 'kpaare' ? eindeutig : u.typ === 'kbild' ? mitTafel : topf.length;
+      const anzahl = Math.min(u.p.anzahl, grenze);
+      const satz = u.typ === 'kpruefung'
+        ? anzahl + ' gemischte Fragen aus dieser Gruppe, danach die Auswertung.'
+        : u.satz;
+      return Object.assign({}, u, {satz, p: Object.assign({}, u.p, {anzahl})});
+    });
+  }
+  $('#kraut-uebungen-stand').textContent = gewaehlt ? gruppeVon(gewaehlt).name : '';
   const kasten = $('#kraut-uebungen');
   kasten.innerHTML = '';
   uebungen.forEach(u => {
@@ -5524,7 +5614,8 @@ function zeichneKraut(){
     k.appendChild(mach('span', null, u.satz));
     k.onclick = () => starteLevel({
       n:'kraut-' + u.typ, typ:u.typ, titel:u.titel, p:u.p,
-      etikett:'Kräuterkammer · ' + (FELDER[u.typ] || ''), kraut:true
+      etikett:'Kräuterkammer · ' + (gewaehlt ? gruppeVon(gewaehlt).name : (FELDER[u.typ] || '')),
+      kraut:true
     });
     kasten.appendChild(k);
   });
@@ -5619,12 +5710,35 @@ function zeichneKraut(){
   const pdfKnopf = $('#kraut-pdf');
   if(pdfKnopf) pdfKnopf.hidden = !document.querySelector('link[rel="manifest"]');
 
+  /* Die Wahl des Pflanzenteils — als Reihe von Knoepfen */
+  const wahl = $('#kraut-wahl');
+  wahl.innerHTML = '';
+  const chip = (id, name, zahl) => {
+    const k = mach('button', 'gruppenchip' + (gewaehlt === id ? ' aktiv' : ''));
+    if(id) k.appendChild(gruppenZeichen(id));
+    k.appendChild(mach('span', null, name));
+    k.appendChild(mach('span', 'zahl', zahl));
+    k.setAttribute('aria-pressed', gewaehlt === id ? 'true' : 'false');
+    k.onclick = () => gruppeWaehlen(id);
+    wahl.appendChild(k);
+  };
+  chip('', 'Alles gemischt', DROGEN.length);
+  DROGENGRUPPEN.forEach(g => chip(g.id, g.name, DROGEN.filter(d => d.g === g.id).length));
+  $('#kraut-wahl-stand').textContent = gewaehlt
+    ? gelernteKarten2(topf) + ' von ' + topf.length + ' sitzen'
+    : '';
+
   const gruppen = $('#kraut-gruppen');
   gruppen.innerHTML = '';
   DROGENGRUPPEN.forEach(g => {
     const alle = DROGEN.filter(d => d.g === g.id);
     const sitzt = alle.filter(d => fachVon(d) >= 4).length;
-    const zeile = mach('div', 'feld-zeile');
+    const zeile = mach('button', 'feld-zeile waehlbar');
+    zeile.onclick = () => {
+      gruppeWaehlen(g.id);
+      const ziel = $('#kraut-wahl');
+      if(ziel) ziel.scrollIntoView({behavior:'smooth', block:'center'});
+    };
     zeile.appendChild(mach('span', null, g.name));
     zeile.appendChild(mach('span', 'wieviel', sitzt + ' / ' + alle.length));
     const spur = mach('div', 'spur');
@@ -5642,7 +5756,7 @@ let kastenStapel = [], kastenKarte = null, kastenGedreht = false, kastenAnfang =
 function starteKasten(){
   const heute = heutigerStapel();
   kastenStapel = mischen(heute.alle);
-  if(!kastenStapel.length) kastenStapel = mischen(DROGEN.slice()).slice(0, 10);
+  if(!kastenStapel.length) kastenStapel = mischen(drogenAuswahl().slice()).slice(0, 10);
   kastenAnfang = kastenStapel.length;
   zeigeAnsicht('kasten');
   naechsteKarte();
@@ -5682,7 +5796,8 @@ function zeichneKasten(){
   $('#kasten-bewerten').hidden = !kastenGedreht;
   $('#kasten-zaehler').textContent = (kastenAnfang - kastenStapel.length) + ' von ' + kastenAnfang
     + ' · ' + (fachVon(d) ? 'Fach ' + fachVon(d) : 'neue Karte');
-  $('#kasten-etikett').textContent = 'Karteikasten · ' + g.name;
+  $('#kasten-etikett').textContent = 'Karteikasten · ' + g.name
+    + (gewaehlteGruppe() ? ' (nur diese)' : '');
 }
 function bewerten(stufe){
   if(!kastenKarte) return;
