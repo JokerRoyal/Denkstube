@@ -3873,7 +3873,7 @@ SPIELE.wortgitter = async function(api, p){
     api.fehler(offen.length);
     offen.forEach(g => { g.zellen.forEach(z => felder[z].classList.add('an')); chips[g.wort].style.borderBottom = '2px solid var(--kupfer)'; });
     api.unter('Die Zeit ist um. Diese standen noch drin: ' + offen.map(g => g.wort).join(', ') + '.');
-    await api.warte(3200);
+    await loesungZeigen(api, 9);
   }else{
     api.unter('Alle Wörter gefunden.');
     await api.warte(900);
@@ -4348,7 +4348,8 @@ SPIELE.kkorb = async function(api, p){
       knoepfe.forEach(k => { if(fehlend.some(d => d.n === k.textContent)) k.classList.add('richtig'); });
       api.unter('Die Zeit ist um — hier steckt auch ' + stoff + ' drin: ' + fehlend.map(d => d.n).join(', ') + '.');
       api.ton('nein');
-      await api.warte(3200);
+      /* Die Nachzuegler muss man lesen koennen - mit Balken und Knopf Weiter */
+      await loesungZeigen(api, 9);
     }else{
       api.unter('Korb voll.');
       api.ton('gut');
