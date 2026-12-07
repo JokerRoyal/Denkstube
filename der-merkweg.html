@@ -5273,7 +5273,7 @@ function karteBildElement(d, klasse){
   if(!quelle) return null;
   const img = document.createElement('img');
   img.className = klasse || 'tafel';
-  img.alt = (eigen ? 'Eigenes Foto zu ' : 'Pflanzentafel zu ') + d.n;
+  img.alt = (eigen ? 'Foto der Droge ' : 'Pflanzentafel zu ') + d.n;
   img.loading = 'lazy';
   img.onerror = () => {
     const q = img.nextElementSibling;
@@ -5283,13 +5283,13 @@ function karteBildElement(d, klasse){
   img.src = quelle;
   img.dataset.eigen = eigen ? '1' : '';
   return zumVergroessern(img, d.n, eigen
-    ? 'Dein eigenes Foto'
+    ? 'Foto der getrockneten Droge'
     : (d.q === 'a' ? 'Historische Pflanzentafel — gemeinfrei'
                    : 'Köhlers Medizinal-Pflanzen, 1887 — gemeinfrei'));
 }
 function karteBildQuelle(d, img){
   const eigen = img && img.dataset.eigen === '1';
-  return mach('p', 'tafelquelle', eigen ? 'Dein eigenes Foto'
+  return mach('p', 'tafelquelle', eigen ? 'Foto der getrockneten Droge'
     : (d.q === 'a' ? 'Historische Pflanzentafel — gemeinfrei'
                    : 'Tafel aus Köhlers Medizinal-Pflanzen, 1887 — gemeinfrei'));
 }
@@ -5869,8 +5869,8 @@ function zeichneKkarte(){
   if(eigenesFoto){
     const img = document.createElement('img');
     img.src = eigenesFoto;
-    img.alt = 'Eigenes Foto zu ' + d.n;
-    platz.appendChild(zumVergroessern(img, d.n, 'Dein eigenes Foto'));
+    img.alt = 'Foto der Droge ' + d.n;
+    platz.appendChild(zumVergroessern(img, d.n, 'Foto der getrockneten Droge'));
     $('#kkarte-fotoweg').hidden = false;
   }else{
     platz.appendChild(mach('p', null, 'Noch kein Foto. Hier passt das Bild aus deinem Blatt oder aus dem Buch hinein.'));
