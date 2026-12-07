@@ -362,6 +362,15 @@ main{flex:1; width:100%; max-width:640px; margin:0 auto; padding:1.15rem 1rem 3r
 /* ---------- Zweite Hälfte: Wortkarten, Uhr, Kassenzettel, Buchstabengitter ---------- */
 .feldchen.wortfeld{aspect-ratio:auto; min-height:3.9rem; font-size:.84rem; line-height:1.15;
   padding:.3rem .25rem; text-align:center; overflow-wrap:anywhere; hyphens:auto;}
+.feldchen.memofeld{aspect-ratio:1; overflow:hidden; padding:0; min-width:0;}
+.feldchen.memofeld > *, .feldchen.memofeld::after{grid-area:1 / 1;}
+.feldchen.memofeld > span{width:100%;}
+.feldchen.memofeld img{width:100%; height:100%; object-fit:cover; display:block; border-radius:inherit;}
+.feldchen.memoname{font-size:.7rem; line-height:1.12; padding:.2rem; text-align:center;
+  overflow-wrap:anywhere; hyphens:auto; font-weight:500;}
+.feldchen.memofeld.ruecken img, .feldchen.memofeld.ruecken span{visibility:hidden;}
+.feldchen.memofeld.gefunden img{opacity:.5;}
+.feldchen.memofeld.gefunden span{color:var(--moos);}
 .feldchen.buchstabe{font-family:"IBM Plex Mono", monospace; font-size:clamp(.85rem, 4.2vw, 1.15rem);
   font-weight:500; letter-spacing:.02em;}
 .feldchen.buchstabe.start{background:var(--akzent-weich); border-color:var(--akzent);}
@@ -1272,6 +1281,7 @@ const FELDER = {
   kkorb:       'Drogenliste: Wirkstoffe sammeln',
   kpruefung:   'Drogenliste: Prüfungsrunde',
   kbild:       'Drogenliste: Pflanzen erkennen',
+  kmemo:       'Drogenliste: Bild und Name',
   pruefung:    'Alles zusammen'
 };
 
@@ -1334,6 +1344,7 @@ const NOTIZEN = {
   kpaare:      'Droge und Wirkstoff als Paar — hier zählt nur, was eindeutig ist, damit nichts Falsches gelernt wird.',
   kkorb:       'Von der anderen Seite gedacht: nicht „was ist drin", sondern „wo ist es drin". Das sitzt im Zweifel sicherer.',
   kbild:       'Die Pflanze am Bild erkennen. Die Tafeln stammen aus Köhlers Medizinal-Pflanzen von 1887 — jede einzelne über den Wikipedia-Artikel der Art geholt und geprüft, damit nichts verwechselt wird.',
+  kmemo:       'Memory mit Bild und Name: zuerst alles ansehen, dann zudecken und zusammenbringen. Wiedererkennen und benennen in einem — und die Größe bestimmst du selbst.',
   kpruefung:   'Zwanzig gemischte Fragen wie in der Prüfung, danach die Auswertung nach Gruppen — damit du siehst, was noch wackelt.',
   silben:      'Ein langes Wort aus seinen Silben wieder zusammenbauen. Das trainiert den Zugriff auf die Wortform — dieselbe Stelle, an der es hakt, wenn ein Wort „auf der Zunge liegt".'
 };
@@ -4279,6 +4290,109 @@ SPIELE.kpaare = async function(api, p){
   }
 };
 
+/* Memory: links das Bild der Droge, rechts ihr Name. Die Groesse waehlt er
+   selbst, und wenn oben ein Pflanzenteil gewaehlt ist, liegen nur dessen
+   Drogen auf dem Tisch. */
+SPIELE.kmemo = async function(api, p){
+  const topf = drogenAuswahl();
+  const moeglich = [];
+  for(const d of topf){ if(await bildVorhanden(d)) moeglich.push(d); }
+  if(moeglich.length < 2){
+    api.buehne();
+    api.anweisung('Hier fehlen die Bilder.');
+    api.unter('Memory braucht zwei Drogen mit Bild. Fotos lassen sich in der Kammer einlesen.');
+    await api.warte(2800);
+    return;
+  }
+
+  /* Wie gross? Die Wahl bleibt gespeichert, bis er sie aendert. */
+  let paare = Math.max(2, Math.min(K.memoPaare || p.paare || 6, moeglich.length));
+  const stufen = [];
+  [2, 3, 4, 6, 8, 10, 12, 15, 20, moeglich.length].forEach(n => {
+    if(n >= 2 && n <= moeglich.length && stufen.indexOf(n) < 0) stufen.push(n);
+  });
+  stufen.sort((a, c) => a - c);
+  if(stufen.length > 1){
+    const vor = api.buehne();
+    api.anweisung('Wie groß soll das Memory sein?');
+    api.unter('Jedes Paar ist ein Bild und sein Name.');
+    const wahl = mach('div', 'wahl zwei');
+    const knoepfe = stufen.map(n => {
+      const k = mach('button', 'wahl-knopf', n + ' Paare · ' + (n*2) + ' Karten');
+      if(n === paare) k.classList.add('gewaehlt');
+      wahl.appendChild(k);
+      return k;
+    });
+    vor.appendChild(wahl);
+    paare = stufen[await api.klick(knoepfe)];
+    K.memoPaare = paare;
+    sichern();
+  }
+
+  const gewaehlt = waehle(moeglich, paare);
+  const karten = mischen([].concat.apply([], gewaehlt.map((d, i) => [
+    {d:d, k:i, art:'bild'}, {d:d, k:i, art:'name'}
+  ])));
+  const b = api.buehne();
+  const gitter = mach('div', 'gitter');
+  /* Auf dem Handy nie mehr als vier Spalten, sonst wird das Bild zum Fleck */
+  const breit = window.innerWidth >= 700;
+  gitter.style.setProperty('--spalten', karten.length <= 6 ? 3
+    : (karten.length <= 24 || !breit) ? 4 : 6);
+  const felder = karten.map(x => {
+    const f = mach('button', 'feldchen memofeld' + (x.art === 'name' ? ' memoname' : ''));
+    f.dataset.k = x.k;
+    if(x.art === 'bild'){
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = (K.bilder || {})[x.d.n] || ('bilder/' + x.d.b);
+      f.appendChild(img);
+    }else{
+      const na = mach('span', null, x.d.n);
+      na.lang = 'de';
+      f.appendChild(na);
+    }
+    gitter.appendChild(f);
+    return f;
+  });
+  b.appendChild(gitter);
+  api.anweisung('Erst anschauen.');
+  api.unter('Bild und Name gehören zusammen.');
+  await api.merken(api.zeit(p.vorschau || Math.min(30, 5 + paare)), 'Zudecken');
+  felder.forEach(f => f.classList.add('ruecken'));
+  api.anweisung('Finde die Paare.');
+  api.unter('Ein Bild und seinen Namen antippen.');
+  let erste = null, gefunden = 0, versuche = 0;
+  api.zaehler('0 von ' + paare + ' Paaren');
+  while(gefunden < paare){
+    const i = await api.klick(felder);
+    const f = felder[i];
+    if(!f.classList.contains('ruecken') || f === erste) continue;
+    f.classList.remove('ruecken');
+    f.classList.add('offen');
+    if(!erste){ erste = f; continue; }
+    const a = erste, c = f;
+    erste = null;
+    versuche++;
+    if(a.dataset.k === c.dataset.k){
+      [a, c].forEach(k => { k.classList.remove('offen'); k.classList.add('gefunden'); });
+      gefunden++;
+      api.ton('gut');
+      api.zaehler(gefunden + ' von ' + paare + ' Paaren');
+      api.unter(gewaehlt[+a.dataset.k].n + ' — gefunden.');
+    }else{
+      api.fehler();
+      api.ton('nein');
+      api.unter('Die beiden gehören nicht zusammen.');
+      await api.warte(1100);
+      [a, c].forEach(k => { k.classList.remove('offen'); k.classList.add('ruecken'); });
+    }
+  }
+  api.unter('Alle Paare gefunden — ' + versuche + (versuche === 1 ? ' Versuch.' : ' Versuche.'));
+  api.ton('gut');
+  await api.warte(1400);
+};
+
 SPIELE.kkorb = async function(api, p){
   const topf = drogenAuswahl();
   const nurGruppe = topf.length < DROGEN.length;
@@ -4454,7 +4568,7 @@ let E = {schrift:1, zeit:false, ton:true, ruhe:false, offen:false, ziel:12, them
 let Z = {sterne:{}, zeiten:{}, zeitPlus:{}, letzterTag:'', folge:0, heuteTag:'', heuteAnzahl:0, heuteSek:0,
          gespielt:0, rast:{}, name:'', karten:{}};
 let wartendeKarte = null;
-let K = {fach:{}, faellig:{}, bilder:{}, gruppe:'', pruefung:'2027-03-02', heuteTag:'', heuteKarten:0,
+let K = {fach:{}, faellig:{}, bilder:{}, gruppe:'', memoPaare:6, pruefung:'2027-03-02', heuteTag:'', heuteKarten:0,
          verlauf:{}, runden:[]};
 let aktuell = null;
 let ansichtJetzt = 'start';
@@ -5597,6 +5711,17 @@ function zeichneKraut(){
     uebungen.splice(4, 0, {typ:'kbild', p:{anzahl:8}, titel:'Welche Pflanze ist das?',
       satz:'Die alte Pflanzentafel zeigen, den Drogennamen wählen.'});
   }
+  /* Memory braucht Bilder: eigene Fotos oder die Tafeln der App */
+  const bildbar = topf.filter(d => (K.bilder || {})[d.n] || (tafelnDa !== false && d.b)).length;
+  if(bildbar >= 2){
+    const pa = Math.max(2, Math.min(K.memoPaare || 6, bildbar));
+    uebungen.splice(uebungen.findIndex(u => u.typ === 'kpaare'), 0, {
+      typ:'kmemo', p:{paare:pa},
+      titel:'Memory: Bild und Name',
+      satz:'Bild und Name zusammenbringen — du wählst, wie viele Paare.',
+      tol:[Math.max(4, pa), pa * 2]
+    });
+  }
   /* Nur ein Pflanzenteil gewaehlt: zwei Uebungen ergeben dann keinen Sinn mehr,
      die uebrigen werden auf die Groesse der Gruppe gestutzt. */
   if(gewaehlt){
@@ -5624,7 +5749,7 @@ function zeichneKraut(){
     k.appendChild(mach('b', null, u.titel));
     k.appendChild(mach('span', null, u.satz));
     k.onclick = () => starteLevel({
-      n:'kraut-' + u.typ, typ:u.typ, titel:u.titel, p:u.p,
+      n:'kraut-' + u.typ, typ:u.typ, titel:u.titel, p:u.p, tol:u.tol,
       etikett:'Kräuterkammer · ' + (gewaehlt ? gruppeVon(gewaehlt).name : (FELDER[u.typ] || '')),
       kraut:true
     });
