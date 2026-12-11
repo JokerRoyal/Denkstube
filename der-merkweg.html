@@ -1255,7 +1255,7 @@ const FELDER = {
   kpaare:      'Drogenliste: Wirkstoffe',
   kkorb:       'Drogenliste: Wirkstoffe sammeln',
   kpruefung:   'Drogenliste: Prüfungsrunde',
-  kbild:       'Drogenliste: Pflanzen erkennen',
+  kbild:       'Drogenliste: Bilder erkennen',
   kmemo:       'Drogenliste: Bild und Name',
   pruefung:    'Alles zusammen'
 };
@@ -1318,7 +1318,7 @@ const NOTIZEN = {
   kgruppe:     'Blatt, Blüte, Frucht, Kraut, Rinde, Samen oder Wurzel: die Einteilung nach dem verwendeten Pflanzenteil ist das Gerüst der ganzen Liste.',
   kpaare:      'Droge und Wirkstoff als Paar — hier zählt nur, was eindeutig ist, damit nichts Falsches gelernt wird.',
   kkorb:       'Von der anderen Seite gedacht: nicht „was ist drin", sondern „wo ist es drin". Das sitzt im Zweifel sicherer.',
-  kbild:       'Die Pflanze am Bild erkennen. Die Tafeln stammen aus Köhlers Medizinal-Pflanzen von 1887 — jede einzelne über den Wikipedia-Artikel der Art geholt und geprüft, damit nichts verwechselt wird.',
+  kbild:       'Die Droge am Bild erkennen. Gezeigt wird das Foto der getrockneten Droge, wo eines eingelesen ist — sonst die alte Tafel aus Köhlers Medizinal-Pflanzen von 1887.',
   kmemo:       'Memory mit Bild und Name: zuerst alles ansehen, dann zudecken und zusammenbringen. Wiedererkennen und benennen in einem — und die Größe bestimmst du selbst.',
   kpruefung:   'Zwanzig gemischte Fragen wie in der Prüfung, danach die Auswertung nach Gruppen — damit du siehst, was noch wackelt.',
   silben:      'Ein langes Wort aus seinen Silben wieder zusammenbauen. Das trainiert den Zugriff auf die Wortform — dieselbe Stelle, an der es hakt, wenn ein Wort „auf der Zunge liegt".'
@@ -4445,29 +4445,35 @@ SPIELE.kkorb = async function(api, p){
 };
 
 SPIELE.kbild = async function(api, p){
-  const mitTafel = mischen(drogenAuswahl().filter(d => d.b));
-  const ziel = Math.min(p.anzahl, mitTafel.length);
+  /* Dasselbe Bild wie auf der Karteikarte: eigenes Foto zuerst, sonst die
+     alte Tafel. Vorher hing hier fest die Tafel — die Fotos kamen in der
+     Uebung nicht an. */
+  const mitBild = mischen(drogenAuswahl().filter(d => (K.bilder || {})[d.n] || d.b));
+  const ziel = Math.min(p.anzahl, mitBild.length);
   let gestellt = 0, i = 0;
-  while(gestellt < ziel && i < mitTafel.length){
-    const d = mitTafel[i++];
+  while(gestellt < ziel && i < mitBild.length){
+    const d = mitBild[i++];
     if(!(await bildVorhanden(d))) continue;
-    gestellt++;
     const b = api.buehne();
     const kasten = mach('div', 'lernkarte');
     kasten.style.minHeight = '0';
-    kasten.appendChild(tafelBild(d, 'tafel gross'));
-    kasten.appendChild(tafelQuelle(d));
+    const bild = karteBildElement(d, 'tafel gross');
+    if(!bild) continue;
+    gestellt++;
+    kasten.appendChild(bild);
+    kasten.appendChild(karteBildQuelle(d, bild));
     b.appendChild(kasten);
-    api.zaehler('Tafel ' + gestellt + ' von ' + ziel);
-    const gut = await frageStellen(api, 'Welche Pflanze ist das?',
+    api.zaehler('Bild ' + gestellt + ' von ' + ziel);
+    const gut = await frageStellen(api, bild.dataset.eigen === '1'
+        ? 'Welche Droge liegt da?' : 'Welche Pflanze ist das?',
       [d.n].concat(andereAus(d, 'n', 3)), 0, {anhaengen:true, zwei:true, unter:'Die Drogennamen stehen zur Wahl.'});
     if(!gut) api.fehler();
   }
   if(!gestellt){
     api.buehne();
-    api.anweisung('Hier fehlen die Tafeln.');
-    api.unter('Diese Übung gibt es nur in der App unter jokerroyal.github.io/Denkstube/.');
-    await api.warte(2600);
+    api.anweisung('Hier fehlen die Bilder.');
+    api.unter('Fotos lassen sich in der Kammer einlesen; die alten Tafeln gibt es in der App unter jokerroyal.github.io/Denkstube/.');
+    await api.warte(2800);
   }
 };
 
@@ -5682,12 +5688,12 @@ function zeichneKraut(){
     {typ:'kkorb', p:{anzahl:2, sekunden:45}, titel:'Der Wirkstoff-Korb', satz:'Alle Drogen mit einem bestimmten Wirkstoff einsammeln.'},
     {typ:'kpruefung', p:{anzahl:20}, titel:'Prüfungsrunde', satz:'Zwanzig gemischte Fragen, danach die Auswertung nach Gruppen.'}
   ];
-  if(tafelnDa !== false){
-    uebungen.splice(4, 0, {typ:'kbild', p:{anzahl:8}, titel:'Welche Pflanze ist das?',
-      satz:'Die alte Pflanzentafel zeigen, den Drogennamen wählen.'});
-  }
-  /* Memory braucht Bilder: eigene Fotos oder die Tafeln der App */
+  /* Bilder sind eigene Fotos oder, wo keins da ist, die Tafeln der App */
   const bildbar = topf.filter(d => (K.bilder || {})[d.n] || (tafelnDa !== false && d.b)).length;
+  if(bildbar >= 1){
+    uebungen.splice(4, 0, {typ:'kbild', p:{anzahl:8}, titel:'Welche Droge liegt da?',
+      satz:'Das Bild zeigen, den Drogennamen wählen.'});
+  }
   if(bildbar >= 2){
     const pa = Math.max(2, Math.min(K.memoPaare || 6, bildbar));
     uebungen.splice(uebungen.findIndex(u => u.typ === 'kpaare'), 0, {
@@ -5701,14 +5707,12 @@ function zeichneKraut(){
      die uebrigen werden auf die Groesse der Gruppe gestutzt. */
   if(gewaehlt){
     const eindeutig = eindeutigeWirkstoffe(topf);
-    const mitTafel = topf.filter(d => d.b).length;
     uebungen = uebungen.filter(u => u.typ !== 'kgruppe');
     if(eindeutig < 3) uebungen = uebungen.filter(u => u.typ !== 'kpaare');
-    if(!mitTafel) uebungen = uebungen.filter(u => u.typ !== 'kbild');
     uebungen = uebungen.map(u => {
       /* Beim Korb ist anzahl die Zahl der Runden, keine Kartenzahl — nicht stutzen */
       if(!u.p.anzahl || u.typ === 'kkorb') return u;
-      const grenze = u.typ === 'kpaare' ? eindeutig : u.typ === 'kbild' ? mitTafel : topf.length;
+      const grenze = u.typ === 'kpaare' ? eindeutig : u.typ === 'kbild' ? bildbar : topf.length;
       const anzahl = Math.min(u.p.anzahl, grenze);
       const satz = u.typ === 'kpruefung'
         ? anzahl + ' gemischte Fragen aus dieser Gruppe, danach die Auswertung.'
